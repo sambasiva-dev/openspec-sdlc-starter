@@ -33,7 +33,8 @@ export async function plan(manifest, writer, { overwrite = false } = {}) {
 }
 
 // Install into writer. Verifies each payload file's sha256 against the manifest before writing.
-export async function install({ source, writer, overwrite = false, dryRun = false, log = () => {} }) {
+// `render(file, bytes)`, if given, turns the verified payload bytes into the bytes that get written.
+export async function install({ source, writer, overwrite = false, dryRun = false, render = null, log = () => {} }) {
   const manifest = await source.manifest();
   const p = await plan(manifest, writer, { overwrite });
   const summary = {
@@ -52,20 +53,27 @@ export async function install({ source, writer, overwrite = false, dryRun = fals
     if (actual !== file.sha256) {
       throw new Error(`checksum mismatch for ${file.path}: payload is corrupt, rebuild the installer`);
     }
-    await writer.write(file.path, bytes);
+    await writer.write(file.path, render ? render(file, bytes) : bytes);
     log(`${p.create.includes(file) ? 'created' : 'overwrote'} ${file.path}`);
   }
   return summary;
 }
 
+// The coding agents the installer writes bindings for, and what to call them in the next steps.
+export const AGENT_NAMES = {
+  claude: 'Claude Code',
+  opencode: 'opencode',
+};
+
 // Steps shown after an install. `bootstrap` is the prompt the user chose, or null for both.
-export function nextSteps({ bootstrap = null } = {}) {
+export function nextSteps({ bootstrap = null, agent = 'claude' } = {}) {
+  const name = AGENT_NAMES[agent] ?? AGENT_NAMES.claude;
   const prompt = bootstrap
     ? `openspec/bootstrap/${bootstrap}.md`
     : 'openspec/bootstrap/greenfield.md (new project) or openspec/bootstrap/brownfield.md (existing code)';
   return [
-    `Open Claude Code at the repo root and paste ${prompt}. The bootstrap interviews you, then writes openspec/config.yaml from openspec/export-reference/config.reference.yaml.`,
-    'Restart Claude Code after the bootstrap finishes: agent bindings register at session start.',
+    `Open ${name} at the repo root and paste ${prompt}. The bootstrap interviews you, then writes openspec/config.yaml from openspec/export-reference/config.reference.yaml.`,
+    `Restart ${name} after the bootstrap finishes: agent bindings register at session start.`,
     'Make sure the OpenSpec CLI (`openspec`) is on your PATH; the bootstrap and the schema both call it.',
   ];
 }
@@ -77,5 +85,30 @@ export function selectFiles(manifest, { agent = null, bootstrap = null } = {}) {
     ...manifest,
     files: manifest.files.filter(f =>
       (!f.agent || f.agent === agent) && (!f.bootstrap || !bootstrap || f.bootstrap === bootstrap)),
+  };
+}
+
+// A model choice is `provider/model`, optionally with a `#variant` suffix (opencode's own syntax).
+const MODEL_ID = /^[a-z0-9][a-z0-9._-]*\/[A-Za-z0-9][A-Za-z0-9._:-]*(#[A-Za-z0-9._-]+)?$/;
+export function validModelId(id) {
+  return MODEL_ID.test(id);
+}
+
+// The opencode reviewer bindings, by installed path, and which of the two model choices each one takes.
+export const REVIEW_BINDINGS = {
+  '.opencode/agents/senior-staff-reviewer.md': 'standard',
+  '.opencode/agents/senior-staff-reviewer-escalated.md': 'escalated',
+};
+
+// Returns a render function for install(): it adds a `model:` line to each reviewer binding that has a
+// choice. Bindings without a choice are written unchanged and inherit the session's model.
+export function renderReviewModels(models) {
+  return (file, bytes) => {
+    const choice = models[REVIEW_BINDINGS[file.path]];
+    if (!choice) return bytes;
+    const text = new TextDecoder().decode(bytes);
+    const marker = 'mode: subagent\n';
+    if (text.split(marker).length !== 2) throw new Error(`${file.path}: expected exactly one "mode: subagent" line`);
+    return new TextEncoder().encode(text.replace(marker, () => `${marker}model: ${choice}\n`));
   };
 }

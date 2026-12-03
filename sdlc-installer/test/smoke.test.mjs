@@ -89,3 +89,163 @@ test('a re-run skips existing files unless --overwrite is given', async () => {
     await rm(target, { recursive: true, force: true });
   }
 });
+
+test('an opencode install writes opencode bindings and no Claude files', async () => {
+  const target = await tempTarget();
+  try {
+    await run(['--agent', 'opencode', '--bootstrap', 'greenfield', '--target', target]);
+    const files = await listFiles(target);
+    assert.ok(files.includes('openspec/schemas/sdlc-workflow/schema.yaml'));
+    assert.ok(files.includes('.opencode/agents/tech-lead.md'));
+    assert.ok(files.includes('.opencode/commands/opsx-apply.md'));
+    assert.ok(files.includes('.opencode/skills/openspec-apply-change/SKILL.md'));
+    assert.ok(files.includes('openspec/bootstrap/greenfield.md'));
+    assert.ok(!files.some(f => f.startsWith('.claude/')), 'no .claude/ files for opencode');
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test('a Claude install writes no opencode files', async () => {
+  const target = await tempTarget();
+  try {
+    await run(['--agent', 'claude', '--bootstrap', 'greenfield', '--target', target]);
+    const files = await listFiles(target);
+    assert.ok(!files.some(f => f.startsWith('.opencode/')), 'no .opencode/ files for claude');
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test('opencode agents run as subagents with a permission list and no Claude tool grant', async () => {
+  const target = await tempTarget();
+  try {
+    await run(['--agent', 'opencode', '--bootstrap', 'greenfield', '--target', target]);
+    const agent = await readFile(path.join(target, '.opencode/agents/product-engineer.md'), 'utf8');
+    assert.match(agent, /^---\n/);
+    assert.match(agent, /^mode: subagent$/m);
+    assert.match(agent, /^permissions:$/m);
+    assert.doesNotMatch(agent, /^tools:/m);
+    assert.doesNotMatch(agent, /^model: inherit$/m);
+    // The Bash grant is kept as an opencode shell rule, and the default is deny.
+    assert.match(agent, /resource: "openspec list\*"/);
+    assert.match(agent, /action: "\*"\n\s+resource: "\*"\n\s+effect: deny/);
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test('opencode reviewers inherit the session model unless a model is chosen', async () => {
+  const target = await tempTarget();
+  try {
+    await run(['--agent', 'opencode', '--bootstrap', 'greenfield', '--target', target]);
+    for (const f of ['senior-staff-reviewer.md', 'senior-staff-reviewer-escalated.md']) {
+      const agent = await readFile(path.join(target, '.opencode/agents', f), 'utf8');
+      assert.doesNotMatch(agent, /^model:/m, f);
+    }
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test('--review-model sets the model for both reviewers; escalated follows standard', async () => {
+  const target = await tempTarget();
+  try {
+    await run(['--agent', 'opencode', '--bootstrap', 'greenfield', '--review-model', 'openai/gpt-5', '--target', target]);
+    const standard = await readFile(path.join(target, '.opencode/agents/senior-staff-reviewer.md'), 'utf8');
+    const escalated = await readFile(path.join(target, '.opencode/agents/senior-staff-reviewer-escalated.md'), 'utf8');
+    assert.match(standard, /^mode: subagent\nmodel: openai\/gpt-5\npermissions:$/m);
+    assert.match(escalated, /^model: openai\/gpt-5$/m);
+    // Authoring agents keep inheriting the session model.
+    const techLead = await readFile(path.join(target, '.opencode/agents/tech-lead.md'), 'utf8');
+    assert.doesNotMatch(techLead, /^model:/m);
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test('--escalated-review-model can differ from the standard reviewer, including a #variant', async () => {
+  const target = await tempTarget();
+  try {
+    await run(['--agent', 'opencode', '--bootstrap', 'greenfield', '--review-model', 'google/gemini-2.5-pro',
+      '--escalated-review-model', 'anthropic/claude-opus-5-5#medium', '--target', target]);
+    const standard = await readFile(path.join(target, '.opencode/agents/senior-staff-reviewer.md'), 'utf8');
+    const escalated = await readFile(path.join(target, '.opencode/agents/senior-staff-reviewer-escalated.md'), 'utf8');
+    assert.match(standard, /^model: google\/gemini-2.5-pro$/m);
+    assert.match(escalated, /^model: anthropic\/claude-opus-5-5#medium$/m);
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test('a review model that is not provider/model is rejected', async () => {
+  const target = await tempTarget();
+  try {
+    await assert.rejects(run(['--agent', 'opencode', '--review-model', 'gpt-5', '--target', target]), err => {
+      assert.equal(err.code, 1);
+      assert.match(err.stderr, /"gpt-5" is not provider\/model/);
+      return true;
+    });
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test('--review-model is refused for the claude agent', async () => {
+  const target = await tempTarget();
+  try {
+    await assert.rejects(run(['--agent', 'claude', '--review-model', 'openai/gpt-5', '--target', target]), err => {
+      assert.equal(err.code, 1);
+      assert.match(err.stderr, /applies only to --agent opencode/);
+      return true;
+    });
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test('a kept reviewer file gets a warning instead of a silent model change', async () => {
+  const target = await tempTarget();
+  try {
+    await run(['--agent', 'opencode', '--bootstrap', 'greenfield', '--target', target]);
+    const { stdout } = await run(['--agent', 'opencode', '--bootstrap', 'greenfield', '--review-model', 'openai/gpt-5', '--target', target]);
+    assert.match(stdout, /kept existing .*senior-staff-reviewer\.md.*was not applied/s);
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test('opencode commands use the hyphen form, a description, and $ARGUMENTS where they take input', async () => {
+  const target = await tempTarget();
+  try {
+    await run(['--agent', 'opencode', '--bootstrap', 'greenfield', '--target', target]);
+    const apply = await readFile(path.join(target, '.opencode/commands/opsx-apply.md'), 'utf8');
+    assert.match(apply, /^description: "Implement tasks from an OpenSpec change/m);
+    assert.match(apply, /\$ARGUMENTS/);
+    assert.doesNotMatch(apply, /\/opsx:/);
+    assert.doesNotMatch(apply, /^name:/m);
+    const onboard = await readFile(path.join(target, '.opencode/commands/opsx-onboard.md'), 'utf8');
+    assert.doesNotMatch(onboard, /\$ARGUMENTS/);
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test('opencode skills point at the hyphen command form', async () => {
+  const target = await tempTarget();
+  try {
+    await run(['--agent', 'opencode', '--bootstrap', 'greenfield', '--target', target]);
+    const skill = await readFile(path.join(target, '.opencode/skills/openspec-apply-change/SKILL.md'), 'utf8');
+    assert.match(skill, /\/opsx-continue/);
+    assert.doesNotMatch(skill, /\/opsx:/);
+  } finally {
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test('the next steps name the agent the user chose', async () => {
+  const { nextSteps } = await import('../lib/install-core.mjs');
+  assert.match(nextSteps({ bootstrap: 'greenfield', agent: 'opencode' })[0], /Open opencode at the repo root/);
+  assert.match(nextSteps({ bootstrap: 'greenfield', agent: 'opencode' })[1], /Restart opencode/);
+  assert.match(nextSteps({ bootstrap: 'greenfield' })[0], /Open Claude Code/);
+});

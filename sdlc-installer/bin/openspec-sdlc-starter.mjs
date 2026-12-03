@@ -1,14 +1,20 @@
 #!/usr/bin/env node
-// openspec-sdlc-starter: install the OpenSpec sdlc-workflow schema and Claude Code bindings into a repo.
+// openspec-sdlc-starter: install the OpenSpec sdlc-workflow schema and the bindings of a coding agent into a repo.
 //
 //   npm install openspec-sdlc-starter
 //   npx openspec-sdlc-starter --agent claude --bootstrap greenfield
+//   npx openspec-sdlc-starter --agent opencode --bootstrap greenfield
 //
 // Options
-//   --agent <name>        coding agent to install bindings for. Only "claude" is supported today.
+//   --agent <name>        coding agent to install bindings for: "claude" (default) or "opencode".
 //   --bootstrap <kind>    "greenfield" (new project) or "brownfield" (existing code). Installs only that
 //                         bootstrap prompt. Omit to install both.
 //   --target <dir>        repository to install into (default: current directory).
+//   --review-model <p/m>  opencode only: model for the standard code reviewer, as provider/model.
+//   --escalated-review-model <p/m>
+//                         opencode only: model for the escalated code reviewer. Defaults to --review-model.
+//                         With neither flag in a terminal, the installer asks. Without a terminal, the
+//                         reviewers use the session's model.
 //   --overwrite           replace existing framework files. Project ledgers and history are never replaced.
 //   --dry-run             print what would happen and write nothing.
 //   --help, --version
@@ -17,25 +23,32 @@ import { readFile, mkdir, writeFile, access, stat, readdir } from 'node:fs/promi
 import { execFile } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { install, nextSteps, selectFiles } from '../lib/install-core.mjs';
+import { createInterface } from 'node:readline/promises';
+import { AGENT_NAMES, REVIEW_BINDINGS, install, nextSteps, renderReviewModels, selectFiles, validModelId } from '../lib/install-core.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const packageRoot = path.resolve(here, '..');
-const AGENTS = ['claude'];
+const AGENTS = Object.keys(AGENT_NAMES);
 const BOOTSTRAPS = ['greenfield', 'brownfield'];
 
-const USAGE = `usage: openspec-sdlc-starter [--agent claude] [--bootstrap greenfield|brownfield]
+const USAGE = `usage: openspec-sdlc-starter [--agent claude|opencode] [--bootstrap greenfield|brownfield]
                               [--target <dir>] [--overwrite] [--dry-run]
 
-  --agent <name>        coding agent (default: claude)
+  --agent <name>        coding agent: claude (default) or opencode
   --bootstrap <kind>    greenfield (new project) or brownfield (existing code); omit to install both prompts
   --target <dir>        repository to install into (default: current directory)
   --overwrite           replace existing framework files; project ledgers are never replaced
+  --review-model <p/m>  opencode: model for the standard code reviewer, as provider/model
+  --escalated-review-model <p/m>
+                        opencode: model for the escalated code reviewer (default: --review-model)
   --dry-run             show what would happen, write nothing
   --version, --help`;
 
 function parseArgs(argv) {
-  const opts = { agent: 'claude', bootstrap: null, target: null, overwrite: false, dryRun: false, help: false, version: false, errors: [] };
+  const opts = {
+    agent: 'claude', bootstrap: null, target: null, overwrite: false, dryRun: false, help: false, version: false,
+    reviewModel: null, escalatedModel: null, errors: [],
+  };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const value = () => {
@@ -47,6 +60,8 @@ function parseArgs(argv) {
     switch (a) {
       case '--agent': opts.agent = value(); break;
       case '--bootstrap': opts.bootstrap = value(); break;
+      case '--review-model': opts.reviewModel = value(); break;
+      case '--escalated-review-model': opts.escalatedModel = value(); break;
       case '--target': opts.target = value(); break;
       case '--overwrite': opts.overwrite = true; break;
       case '--dry-run': opts.dryRun = true; break;
@@ -64,7 +79,41 @@ function parseArgs(argv) {
   if (opts.bootstrap && !BOOTSTRAPS.includes(opts.bootstrap)) {
     opts.errors.push(`unsupported bootstrap "${opts.bootstrap}". Use: ${BOOTSTRAPS.join(' or ')}`);
   }
+  for (const [flag, id] of [['--review-model', opts.reviewModel], ['--escalated-review-model', opts.escalatedModel]]) {
+    if (id === null) continue;
+    if (opts.agent !== 'opencode') opts.errors.push(`${flag} applies only to --agent opencode`);
+    else if (!validModelId(id)) opts.errors.push(`${flag} "${id}" is not provider/model, for example anthropic/claude-sonnet-5-5`);
+  }
   return opts;
+}
+
+// Asks for a reviewer model. Enter keeps the default, which is the session's model (or the standard reviewer's).
+async function askModel(rl, question) {
+  for (;;) {
+    const answer = (await rl.question(question)).trim();
+    if (!answer) return null;
+    if (validModelId(answer)) return answer;
+    console.log(`  "${answer}" is not provider/model, for example anthropic/claude-sonnet-5-5. Try again, or press Enter to skip.`);
+  }
+}
+
+// Only asks when the user is at a terminal and did not already say which models to use.
+async function chooseReviewModels(opts) {
+  if (opts.agent !== 'opencode') return { standard: null, escalated: null };
+  let standard = opts.reviewModel;
+  let escalated = opts.escalatedModel;
+  const interactive = process.stdin.isTTY && process.stdout.isTTY;
+  if (interactive && standard === null && escalated === null) {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      console.log('\nCode reviewers (opencode). Enter as provider/model, for example anthropic/claude-sonnet-5-5 or openai/gpt-5.');
+      standard = await askModel(rl, 'Model for the standard reviewer (senior-staff-reviewer), Enter for the session model: ');
+      escalated = await askModel(rl, `Model for the escalated reviewer (senior-staff-reviewer-escalated), Enter for ${standard ?? 'the session model'}: `);
+    } finally {
+      rl.close();
+    }
+  }
+  return { standard, escalated: escalated ?? standard };
 }
 
 const source = {
@@ -133,6 +182,7 @@ async function main() {
     read: source.read,
   };
 
+  const models = await chooseReviewModels(opts);
   console.log(`${opts.dryRun ? 'Planning' : 'Installing'} openspec-sdlc-starter (agent: ${opts.agent}, bootstrap: ${opts.bootstrap ?? 'both'})`);
   console.log(`target: ${target}`);
   const summary = await install({
@@ -140,8 +190,18 @@ async function main() {
     writer: fsWriter(target),
     overwrite: opts.overwrite,
     dryRun: opts.dryRun,
+    render: opts.agent === 'opencode' ? renderReviewModels(models) : null,
     log: msg => console.log(`  ${msg}`),
   });
+
+  if (opts.agent === 'opencode') {
+    const label = m => m ?? "the session's model";
+    console.log(`\nCode reviewers: standard ${label(models.standard)}, escalated ${label(models.escalated)}`);
+    const kept = Object.keys(REVIEW_BINDINGS).filter(p => summary.skipped.some(s => s.path === p));
+    if ((models.standard || models.escalated) && kept.length) {
+      warnings.push(`kept existing ${kept.join(', ')}, so the chosen reviewer model was not applied. Edit the \`model:\` line there, or re-run with --overwrite.`);
+    }
+  }
 
   const list = (title, items, fmt = x => x) => {
     if (!items.length) return;
@@ -158,7 +218,7 @@ async function main() {
   }
   if (!opts.dryRun) {
     console.log('\nNext steps:');
-    nextSteps({ bootstrap: opts.bootstrap }).forEach((step, i) => console.log(`  ${i + 1}. ${step}`));
+    nextSteps({ bootstrap: opts.bootstrap, agent: opts.agent }).forEach((step, i) => console.log(`  ${i + 1}. ${step}`));
   }
   return 0;
 }
