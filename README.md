@@ -67,7 +67,7 @@ choose greenfield for a folder that looks like it has code.
 openspec init --tools claude
 
 # 2. Install the workflow (run it with npx, or install it globally with npm install -g openspec-sdlc-starter)
-npx openspec-sdlc-starter --agent claude --bootstrap greenfield
+npx openspec-sdlc-starter@latest --agent claude --bootstrap greenfield
 ```
 
 Then:
@@ -84,7 +84,7 @@ Then:
 openspec init --tools opencode
 
 # 2. Install the workflow. The installer then asks which model the code reviewers should use.
-npx openspec-sdlc-starter --agent opencode --bootstrap greenfield
+npx openspec-sdlc-starter@latest --agent opencode --bootstrap greenfield
 ```
 
 Then:
@@ -108,7 +108,7 @@ reviewer defaults to the standard reviewer's choice.
 To choose without the prompt, pass the models as options:
 
 ```sh
-npx openspec-sdlc-starter --agent opencode --bootstrap greenfield \
+npx openspec-sdlc-starter@latest --agent opencode --bootstrap greenfield \
   --review-model openai/gpt-5 \
   --escalated-review-model anthropic/claude-opus-5-5
 ```
