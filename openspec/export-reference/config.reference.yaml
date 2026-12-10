@@ -100,3 +100,34 @@ operations:
       - "ORCHESTRATION: read `openspec/ORCHESTRATION.md` before archiving -- it is not auto-loaded."
       - "COST REPORT: re-run `python3 openspec/schemas/sdlc-workflow/tools/phase-cost.py --change <name>` immediately before archiving so cost-report.md includes all work up to archive. If it fails, stop and show the user its output."
       - "ARTIFACT PLAN RECONCILIATION -- run before the artifact-completeness prompt. An artifact reported not-done because the proposal's `## Artifact Plan` marks it Exclude is intentional, not incomplete: `openspec status` cannot represent a declared exclusion and reports it `ready` forever. List those informationally with their stated reasons and do NOT prompt on them. Prompt only for artifacts that are missing AND marked Include, or missing with no Artifact Plan at all -- absence of a plan is never exclusion."
+
+# Lifecycle actions: checkpoints the workflow runs around create, apply and archive. OpenSpec only reports
+# them; the agent runs them. `ledger-merge-check` is read-only and gates archive on the living ledgers.
+lifecycle:
+  actions:
+    ledger-merge-check:
+      title: Check the living ledgers before archive
+      description: Confirm this change's business and architecture records reached the living ledgers and the change logs.
+      instructions: |
+        This check is read-only. Change nothing.
+
+        1. Read the change's proposal.md and its `## Artifact Plan` table. For `business-specification` and
+           `system-architecture`, note each row marked Include. If the proposal has no Artifact Plan, treat both as
+           Include. An Exclude row needs no check: report it with its stated reason.
+        2. For each Include artifact, run these three checks:
+           a. The change-local file exists and is not empty: business-specification.md or system-architecture.md.
+           b. The change log has exactly one row naming this change. For business-specification, use
+              specification-change-log.md; for system-architecture, use design-change-log.md. Both are in
+              `context.paths.history`. Zero rows or two rows is a failure.
+           c. Every rule, journey, feature and open-question ID that the change-local file uses appears in the
+              living ledger. For business-specification, search `context.paths.product_doc` and the component files
+              under docs/spec/. For system-architecture, search `context.paths.architecture_doc` and the component
+              files under docs/design/. Use grep on the ledger folder; do not read whole ledger files.
+        3. Report each check as PASS or FAIL, with the file it looked at.
+        4. If any check FAILS, stop the archive and tell the user what is missing. Do not write the missing record
+           here: the user decides whether to re-run the artifact or accept the gap.
+        5. If every check passes, say so in one line and continue.
+  triggers:
+    - on: change.archive.before
+      action: ledger-merge-check
+      mode: auto

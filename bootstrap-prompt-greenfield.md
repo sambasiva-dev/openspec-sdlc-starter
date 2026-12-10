@@ -8,7 +8,8 @@ prompt interviews you for the gaps.
 
 You are bootstrapping the `sdlc-workflow` OpenSpec setup for a NEW repository (greenfield). The
 portable parts are installed: `openspec/schemas/sdlc-workflow/`, `openspec/roles/`, `.claude/agents/`,
-`.claude/commands/opsx/`, `openspec/ORCHESTRATION.md`, and empty ledgers under `docs/`. Your job is to
+`openspec/ORCHESTRATION.md`, and empty ledgers under `docs/`. The OpenSpec skills are not installed yet;
+Step 0 installs them. Your job is to
 write the **project-owned** files. The code does not exist yet, so the decisions are made here and
 recorded here, not inferred.
 
@@ -19,8 +20,17 @@ Do not create application code, tests, or CI in this step. The first OpenSpec ch
 ## Step 0 — Precondition check
 
 Confirm these exist: `openspec/schemas/sdlc-workflow/schema.yaml`, `openspec/roles/`,
-`.claude/agents/`, `.claude/commands/opsx/`, `openspec/ORCHESTRATION.md`, `docs/specification.md`,
-`docs/design.md`, `docs/history/`. If any is missing, STOP and tell me. Do not recreate them.
+`.claude/agents/`, `openspec/ORCHESTRATION.md`, `docs/specification.md`, `docs/design.md`,
+`docs/history/`. If any is missing, STOP and tell me. Do not recreate them.
+
+Confirm the OpenSpec CLI is 2.x: run `openspec --version`. If it is missing or prints 1.x, STOP and tell me
+to run `npm install -g @fission-ai/openspec@latest`.
+
+Confirm the OpenSpec skills are installed: `.agents/skills/openspec-propose/SKILL.md` must exist. If it does
+not, run `openspec init --tools claude --scope project --no-animation` in the repo root (use `--tools opencode`
+when this prompt runs in opencode). Always keep `--scope project`: without it the skills go to the home
+folder and apply to every project on this machine. `init` may write `openspec/config.yaml`; Step 3a replaces
+that file, so do not edit it first.
 
 Confirm `openspec/specs/` is empty apart from `.gitkeep`. If it is not, this is not a greenfield repo:
 STOP and tell me to use the brownfield bootstrap.
@@ -80,7 +90,7 @@ before writing any file.
 
 ### 3a. `openspec/config.yaml`
 
-Start from `openspec/export-reference/config.reference.yaml`: copy it to `openspec/config.yaml`. It is a
+Start from `openspec/export-reference/config.reference.yaml`: copy it over `openspec/config.yaml` (this replaces the file `openspec init` wrote). It is a
 template. Every `<FILL: ...>` in it is a question from Step 2. Replace each one with the confirmed answer,
 or with `OPEN: <owner>` when the answer is not decided yet. Keep the key names and the ROLE lines, and
 keep `context:` DENSE: it is returned on every artifact instruction call, so every extra line is paid on
@@ -160,7 +170,8 @@ conversation, so anything left only in chat will not reach them.
 
 1. Run `grep -rn "<FILL:" openspec/config.yaml` and confirm it prints nothing: every placeholder must be
    filled or set to `OPEN: <owner>`. Then run `openspec validate --all --strict` and `openspec schemas`,
-   and confirm `sdlc-workflow` resolves.
+   and confirm `sdlc-workflow` resolves. Run `openspec lifecycle actions` and confirm `ledger-merge-check` is
+   listed under `change.archive.before`.
    Then delete `openspec/export-reference/`.
 2. Run `openspec new change smoke-test`, then `openspec instructions proposal --change smoke-test --json`.
    Check that `context` and `rules` come back populated, then delete the smoke-test change directory.

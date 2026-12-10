@@ -1,6 +1,6 @@
 {
   "name": "openspec-sdlc-starter",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Install the OpenSpec sdlc-workflow schema, Claude Code agent bindings and bootstrap prompts into a repository.",
   "keywords": [
     "openspec",

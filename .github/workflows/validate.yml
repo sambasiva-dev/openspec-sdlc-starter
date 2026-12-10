@@ -1,0 +1,74 @@
+name: Validate framework
+
+# Runs on every pull request and on pushes to master. It checks the OpenSpec framework itself:
+#   - the sdlc-workflow schema, with the OpenSpec 2.x CLI
+#   - the lifecycle block in the config template that bootstraps copy into each project
+#   - the installer's syntax checks and smoke tests
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  schema:
+    name: Validate the schema and lifecycle config (OpenSpec 2.x)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22 (the OpenSpec CLI needs 22.20 or later)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the OpenSpec 2.x CLI
+        run: |
+          npm install -g @fission-ai/openspec@^2
+          openspec --version
+          openspec --version | grep -E '^2\.' > /dev/null || { echo "expected OpenSpec 2.x"; exit 1; }
+
+      - name: Validate the sdlc-workflow schema
+        run: openspec schema validate sdlc-workflow
+
+      - name: Check the lifecycle block in the config template
+        run: |
+          # The bootstrap copies openspec/export-reference/config.reference.yaml into each project.
+          # Check that the CLI parses its lifecycle block and resolves the archive checkpoint.
+          tmp="$(mktemp -d)"
+          mkdir -p "$tmp/openspec"
+          cp -R openspec/schemas "$tmp/openspec/"
+          cp openspec/export-reference/config.reference.yaml "$tmp/openspec/config.yaml"
+          cd "$tmp"
+          openspec lifecycle actions --at change.archive.before --json > actions.json
+          grep -q '"ledger-merge-check"' actions.json || { echo "ledger-merge-check is not configured"; cat actions.json; exit 1; }
+          echo "lifecycle block OK"
+
+  installer:
+    name: Installer checks and smoke tests (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [20, 22]
+    defaults:
+      run:
+        working-directory: sdlc-installer
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Check the source
+        run: npm run check
+
+      - name: Run the smoke tests
+        run: npm test

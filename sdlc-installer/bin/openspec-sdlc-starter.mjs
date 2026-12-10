@@ -134,9 +134,14 @@ function fsWriter(root) {
   };
 }
 
-function hasOpenSpecCli() {
+// Resolves to the CLI's version ("2.3.0"), "unknown" if it runs but prints no version, or null if it is not on PATH.
+function openSpecCliVersion() {
   return new Promise(resolve => {
-    execFile('openspec', ['--version'], err => resolve(!err));
+    execFile('openspec', ['--version'], (err, stdout) => {
+      if (err) return resolve(null);
+      const m = String(stdout).match(/\d+\.\d+\.\d+/);
+      resolve(m ? m[0] : 'unknown');
+    });
   });
 }
 
@@ -170,8 +175,11 @@ async function main() {
   }
 
   const warnings = [];
-  if (!(await hasOpenSpecCli())) {
-    warnings.push('the `openspec` CLI was not found on PATH. Install it before running the bootstrap.');
+  const cliVersion = await openSpecCliVersion();
+  if (cliVersion === null) {
+    warnings.push('the `openspec` CLI was not found on PATH. Install OpenSpec 2.x before running the bootstrap: npm install -g @fission-ai/openspec@latest');
+  } else if (cliVersion !== 'unknown' && Number(cliVersion.split('.')[0]) < 2) {
+    warnings.push(`the \`openspec\` CLI is ${cliVersion}, but this package needs 2.x. Upgrade: npm install -g @fission-ai/openspec@latest`);
   }
   if (opts.bootstrap === 'greenfield' && (await looksLikeExistingCode(target))) {
     warnings.push('this folder already contains code (package.json, src/, a solution file, ...). If so, use --bootstrap brownfield.');
