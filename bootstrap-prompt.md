@@ -8,7 +8,8 @@ prompt interviews you for the gaps.
 
 You are bootstrapping the `sdlc-workflow` OpenSpec setup for this repository. The portable parts
 are already installed: `openspec/schemas/sdlc-workflow/`, `openspec/roles/`, `.claude/agents/`,
-`.claude/commands/opsx/`, `openspec/ORCHESTRATION.md`, and empty ledgers under `docs/`. Your job is
+`openspec/ORCHESTRATION.md`, and empty ledgers under `docs/`. The OpenSpec skills come from
+`openspec init --scope project` (OpenSpec 2.x). Your job is
 to write the **project-owned** files, which the schema deliberately leaves to the project.
 
 Do not edit anything under `openspec/schemas/`, `openspec/roles/`, `.claude/`, or

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdtemp, readdir, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, readFile, writeFile, chmod } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -62,6 +62,8 @@ test('greenfield install writes the schema, Claude bindings and only the greenfi
     assert.ok(files.includes('openspec/bootstrap/greenfield.md'));
     assert.ok(!files.includes('openspec/bootstrap/brownfield.md'));
     assert.ok(files.includes('docs/specification.md'));
+    // Skills and slash commands come from `openspec init` (OpenSpec 2.x), never from this package.
+    assert.ok(!files.some(f => f.startsWith('.claude/commands/') || f.startsWith('.claude/skills/')));
   } finally {
     await rm(target, { recursive: true, force: true });
   }
@@ -97,9 +99,9 @@ test('an opencode install writes opencode bindings and no Claude files', async (
     const files = await listFiles(target);
     assert.ok(files.includes('openspec/schemas/sdlc-workflow/schema.yaml'));
     assert.ok(files.includes('.opencode/agents/tech-lead.md'));
-    assert.ok(files.includes('.opencode/commands/opsx-apply.md'));
-    assert.ok(files.includes('.opencode/skills/openspec-apply-change/SKILL.md'));
     assert.ok(files.includes('openspec/bootstrap/greenfield.md'));
+    assert.ok(!files.some(f => f.startsWith('.opencode/commands/') || f.startsWith('.opencode/skills/')),
+      'no opencode commands or skills: openspec init writes those');
     assert.ok(!files.some(f => f.startsWith('.claude/')), 'no .claude/ files for opencode');
   } finally {
     await rm(target, { recursive: true, force: true });
@@ -215,30 +217,37 @@ test('a kept reviewer file gets a warning instead of a silent model change', asy
   }
 });
 
-test('opencode commands use the hyphen form, a description, and $ARGUMENTS where they take input', async () => {
-  const target = await tempTarget();
-  try {
-    await run(['--agent', 'opencode', '--bootstrap', 'greenfield', '--target', target]);
-    const apply = await readFile(path.join(target, '.opencode/commands/opsx-apply.md'), 'utf8');
-    assert.match(apply, /^description: "Implement tasks from an OpenSpec change/m);
-    assert.match(apply, /\$ARGUMENTS/);
-    assert.doesNotMatch(apply, /\/opsx:/);
-    assert.doesNotMatch(apply, /^name:/m);
-    const onboard = await readFile(path.join(target, '.opencode/commands/opsx-onboard.md'), 'utf8');
-    assert.doesNotMatch(onboard, /\$ARGUMENTS/);
-  } finally {
-    await rm(target, { recursive: true, force: true });
+test('no installed file uses the retired OpenSpec 1.x command spelling', async () => {
+  for (const agent of ['claude', 'opencode']) {
+    const target = await tempTarget();
+    try {
+      await run(['--agent', agent, '--target', target]);
+      for (const f of await listFiles(target)) {
+        if (!/\.(md|yaml|yml|json)$/.test(f)) continue;
+        const text = await readFile(path.join(target, f), 'utf8');
+        assert.doesNotMatch(text, /\/opsx[:-]/, `${agent}: ${f}`);
+      }
+    } finally {
+      await rm(target, { recursive: true, force: true });
+    }
   }
 });
 
-test('opencode skills point at the hyphen command form', async () => {
+test('a 1.x openspec CLI on PATH produces an upgrade warning', async () => {
+  const fakeBin = await mkdtemp(path.join(os.tmpdir(), 'fake-openspec-'));
   const target = await tempTarget();
   try {
-    await run(['--agent', 'opencode', '--bootstrap', 'greenfield', '--target', target]);
-    const skill = await readFile(path.join(target, '.opencode/skills/openspec-apply-change/SKILL.md'), 'utf8');
-    assert.match(skill, /\/opsx-continue/);
-    assert.doesNotMatch(skill, /\/opsx:/);
+    const fake = path.join(fakeBin, 'openspec');
+    await writeFile(fake, '#!/bin/sh\necho 1.13.0\n');
+    await chmod(fake, 0o755);
+    const stdout = await new Promise((resolve, reject) => {
+      execFile(process.execPath, [bin, '--dry-run', '--target', target],
+        { env: { ...process.env, PATH: `${fakeBin}${path.delimiter}${process.env.PATH}` } },
+        (err, out) => (err ? reject(err) : resolve(out)));
+    });
+    assert.match(stdout, /CLI is 1\.13\.0, but this package needs 2\.x/);
   } finally {
+    await rm(fakeBin, { recursive: true, force: true });
     await rm(target, { recursive: true, force: true });
   }
 });

@@ -8,8 +8,8 @@ nothing; the prompt interviews you for the gaps.
 
 You are bootstrapping the `sdlc-workflow` OpenSpec setup for an EXISTING repository (brownfield).
 The portable parts are installed: `openspec/schemas/sdlc-workflow/`, `openspec/roles/`,
-`.claude/agents/`, `.claude/commands/opsx/`, `openspec/ORCHESTRATION.md`, and empty ledgers under
-`docs/`. Your job is to write the **project-owned** files, to capture the **as-is** state of the
+`.claude/agents/`, `openspec/ORCHESTRATION.md`, and empty ledgers under `docs/`. The OpenSpec skills are
+not installed yet; Step 0 installs them. Your job is to write the **project-owned** files, to capture the **as-is** state of the
 system, and to record what is already broken so that later changes are judged fairly.
 
 Do not edit anything under `openspec/schemas/`, `openspec/roles/`, `.claude/`, or
@@ -19,8 +19,17 @@ Do not touch application code, tests, or CI. Do not fix anything you find broken
 ## Step 0 — Precondition check
 
 Confirm these exist: `openspec/schemas/sdlc-workflow/schema.yaml`, `openspec/roles/`,
-`.claude/agents/`, `.claude/commands/opsx/`, `openspec/ORCHESTRATION.md`, `docs/specification.md`,
-`docs/design.md`, `docs/history/`. If any is missing, STOP and tell me. Do not recreate them.
+`.claude/agents/`, `openspec/ORCHESTRATION.md`, `docs/specification.md`, `docs/design.md`,
+`docs/history/`. If any is missing, STOP and tell me. Do not recreate them.
+
+Confirm the OpenSpec CLI is 2.x: run `openspec --version`. If it is missing or prints 1.x, STOP and tell me
+to run `npm install -g @fission-ai/openspec@latest`.
+
+Confirm the OpenSpec skills are installed: `.agents/skills/openspec-propose/SKILL.md` must exist. If it does
+not, run `openspec init --tools claude --scope project --no-animation` in the repo root (use `--tools opencode`
+when this prompt runs in opencode). Always keep `--scope project`: without it the skills go to the home
+folder and apply to every project on this machine. `init` may write `openspec/config.yaml`; the config step
+replaces that file, so do not edit it first. Existing spec, change and config files are never touched by `init`.
 
 Confirm `openspec/specs/` state. If it already contains capability folders, list them and STOP
 until I confirm whether they are to be kept, extended, or replaced. Never overwrite an existing spec.
@@ -140,7 +149,7 @@ Rules for baseline specs:
 
 ### 3b. `openspec/config.yaml`
 
-Start from `openspec/export-reference/config.reference.yaml`: copy it to `openspec/config.yaml`. It is a
+Start from `openspec/export-reference/config.reference.yaml`: copy it over `openspec/config.yaml` (this replaces the file `openspec init` wrote). It is a
 template. Every `<FILL: ...>` in it is a question from Step 2. Replace each one with the confirmed answer,
 keep the key names and the ROLE lines, and keep `context:` DENSE: it is returned on every artifact
 instruction call, so every extra line is paid on each of eleven calls per change.
@@ -244,6 +253,7 @@ An inaccurate map is worse than a partial one.
 
 1. Run `grep -rn "<FILL:" openspec/config.yaml` and confirm it prints nothing: every placeholder must be filled.
    Then run `openspec validate --all --strict` and `openspec schemas`, and confirm `sdlc-workflow` resolves.
+   Run `openspec lifecycle actions` and confirm `ledger-merge-check` is listed under `change.archive.before`.
    Every baseline spec must pass. Then delete `openspec/export-reference/`.
 2. Run `openspec new change smoke-test`, then `openspec instructions proposal --change smoke-test --json`.
    Check that `context` and `rules` come back populated, then delete the smoke-test change directory.

@@ -74,7 +74,7 @@ export function nextSteps({ bootstrap = null, agent = 'claude' } = {}) {
   return [
     `Open ${name} at the repo root and paste ${prompt}. The bootstrap interviews you, then writes openspec/config.yaml from openspec/export-reference/config.reference.yaml.`,
     `Restart ${name} after the bootstrap finishes: agent bindings register at session start.`,
-    'Make sure the OpenSpec CLI (`openspec`) is on your PATH; the bootstrap and the schema both call it.',
+    'Make sure the OpenSpec CLI 2.x (`openspec --version` prints 2.x) is on your PATH; the bootstrap and the schema both call it.',
   ];
 }
 

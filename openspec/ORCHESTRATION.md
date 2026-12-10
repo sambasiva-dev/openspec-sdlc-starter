@@ -79,7 +79,7 @@ Subagents run in an isolated context and **cannot see the conversation**. Any de
 interactively — a gate ruling, a rejected alternative, a correction — must be written into an
 artifact, `config.yaml` `context:`, or this file, or it will not reach them.
 
-**Scope:** planning artifacts only. `/opsx:apply` runs in the main session, where implementation
+**Scope:** planning artifacts only. `/openspec-apply-change` runs in the main session, where implementation
 needs to run tests, read failures, and iterate across files.
 
 ### Review depth
@@ -115,9 +115,9 @@ You cannot clear the session yourself, so do not start the next phase in the sam
 
 | Boundary | Resume with |
 | :--- | :--- |
-| `proposal.md` written and approved | `/opsx:continue <name>` (or `/opsx:ff <name>` for the rest of the planning set) |
-| `tasks.md` written and approved | `/opsx:apply <name>` |
-| `final-code-review` and `cost-report` written | `/opsx:apply <name>` to fix the accepted findings, or `/opsx:archive <name>` |
+| `proposal.md` written and approved | `/openspec-continue-change <name>` (or `/openspec-ff-change <name>` for the rest of the planning set) |
+| `tasks.md` written and approved | `/openspec-apply-change <name>` |
+| `final-code-review` and `cost-report` written | `/openspec-apply-change <name>` to fix the accepted findings, or `/openspec-archive-change <name>` |
 
 Before suggesting `/clear`, check that every decision taken in the conversation since the last
 boundary — a gate ruling, an accepted or rejected finding, a correction — is written into an
@@ -174,9 +174,9 @@ The proposal's `## Artifact Plan` decides which post-apply artifacts a change pr
 excluded artifact is never written and leaves no file and no waiver — the table row is the
 record. `final-code-review` is not selectable; it always runs, at the declared Review Depth.
 
-**Trigger.** When `/opsx:apply` reports every task in `tasks.md` complete and it did not pause,
+**Trigger.** When `/openspec-apply-change` reports every task in `tasks.md` complete and it did not pause,
 run the batch immediately, in the same turn. Do not end on "you can archive this change".
-`/opsx:continue` runs the same batch and is the resume path if a session ends mid-batch.
+`/openspec-continue-change` runs the same batch and is the resume path if a session ends mid-batch.
 `openspec/config.yaml` `operations.apply.guidance` carries this too, because the CLI replaces
 the schema's `apply.instruction` with a hardcoded "ready to be archived" string the moment the
 last box is ticked.
@@ -222,5 +222,5 @@ Rules that still apply, unchanged:
   contradiction between artifacts, a CRITICAL from `final-code-review`, or a diff that crosses a
   risk trigger for an artifact the plan excluded. Batching removes ceremony, not judgment. An
   exclusion invalidated by the implementation is amended by the user, never overridden by you.
-- Before `/opsx:apply` has run, the normal one-artifact-per-invocation behaviour still stands
-  (`/opsx:propose` and `/opsx:ff` already batch the planning set).
+- Before `/openspec-apply-change` has run, the normal one-artifact-per-invocation behaviour still stands
+  (`/openspec-propose` and `/openspec-ff-change` already batch the planning set).

@@ -12,23 +12,23 @@ Pick one in [Step 1](#step-1-choose-your-coding-agent). The rest of the steps de
 
 ## Step 1: Choose your coding agent
 
-| You use | Install with | Commands look like |
+| You use | Install with | Workflow skills look like |
 | :-- | :-- | :-- |
-| Claude Code | `--agent claude` (the default) | `/opsx:apply` |
-| opencode | `--agent opencode` | `/opsx-apply` |
+| Claude Code | `--agent claude` (the default) | `/openspec-apply-change` |
+| opencode | `--agent opencode` | `/openspec-apply-change` |
 
-Both agents run the same workflow. The only differences are the command spelling and the code reviewer
-models, which opencode lets you choose.
+Both agents run the same workflow. The only difference is the code reviewer models, which opencode lets you choose.
+This package targets **OpenSpec 2.x**. If you still run OpenSpec 1.x, see [Upgrading from OpenSpec 1.x](#upgrading-from-openspec-1x).
 
 ## Step 2: Install the prerequisites
 
 You need these on every machine:
 
-1. **Node.js 20 or later**, with npm.
-2. **The OpenSpec CLI** on your PATH:
+1. **Node.js 22.20 or later**, with npm. The OpenSpec CLI needs it; the installer itself runs on Node 20 or later.
+2. **The OpenSpec CLI 2.x** on your PATH:
    ```sh
-   npm install -g @fission-ai/openspec
-   openspec --version
+   npm install -g @fission-ai/openspec@latest
+   openspec --version   # must print 2.x
    ```
 3. **Your coding agent**, from the list in Step 1:
    - Claude Code: `npm install -g @anthropic-ai/claude-code`
@@ -63,8 +63,8 @@ choose greenfield for a folder that looks like it has code.
 ### Option A: Claude Code
 
 ```sh
-# 1. Create the OpenSpec folder with Claude Code bindings
-openspec init --tools claude
+# 1. Create the OpenSpec folder and the workflow skills for Claude Code (in this repo, not your home folder)
+openspec init --tools claude --scope project
 
 # 2. Install the workflow (run it with npx, or install it globally with npm install -g openspec-sdlc-starter)
 npx openspec-sdlc-starter@latest --agent claude --bootstrap greenfield
@@ -75,13 +75,13 @@ Then:
 1. Open Claude Code at the repository root.
 2. Paste the contents of `openspec/bootstrap/greenfield.md` (or `brownfield.md`). The bootstrap asks you
    questions, then writes `openspec/config.yaml`.
-3. Restart Claude Code. Agent bindings load at session start.
+3. Restart Claude Code. Agent bindings and skills load at session start.
 
 ### Option B: opencode
 
 ```sh
-# 1. Create the OpenSpec folder with opencode bindings
-openspec init --tools opencode
+# 1. Create the OpenSpec folder and the workflow skills for opencode (in this repo, not your home folder)
+openspec init --tools opencode --scope project
 
 # 2. Install the workflow. The installer then asks which model the code reviewers should use.
 npx openspec-sdlc-starter@latest --agent opencode --bootstrap greenfield
@@ -92,7 +92,7 @@ Then:
 1. Open opencode at the repository root.
 2. Paste the contents of `openspec/bootstrap/greenfield.md` (or `brownfield.md`). The bootstrap asks you
    questions, then writes `openspec/config.yaml`.
-3. Restart opencode so it loads the new agents, commands and skills.
+3. Restart opencode so it loads the new agents and skills.
 
 #### Choosing the code reviewer models (opencode only)
 
@@ -127,14 +127,16 @@ with `--overwrite`.
 
 Once the bootstrap has finished and your agent has restarted, use these commands:
 
-| Stage | Claude Code | opencode | What it does |
-| :-- | :-- | :-- | :-- |
-| Explore | `/opsx:explore` | `/opsx-explore` | Think through an idea and read the code. It writes nothing. |
-| Create all artifacts | `/opsx:ff` | `/opsx-ff` | Create the change and generate every artifact in one go. |
-| Create step by step | `/opsx:new`, `/opsx:continue` | `/opsx-new`, `/opsx-continue` | Create the artifacts one at a time, so you can review each one. |
-| Implement | `/opsx:apply` | `/opsx-apply` | Implement the change's tasks. |
-| Verify | `/opsx:verify` | `/opsx-verify` | Check the implementation against the artifacts before archiving. |
-| Archive | `/opsx:archive` | `/opsx-archive` | Finish the change and merge its specs into the main specs. |
+| Stage | Command (Claude Code and opencode) | What it does |
+| :-- | :-- | :-- |
+| Explore | `/openspec-explore` | Think through an idea and read the code. It writes nothing. |
+| Create all artifacts | `/openspec-ff-change` | Create the change and generate every artifact in one go. |
+| Create step by step | `/openspec-new-change`, `/openspec-continue-change` | Create the artifacts one at a time, so you can review each one. |
+| Implement | `/openspec-apply-change` | Implement the change's tasks. |
+| Verify | `/openspec-verify-change` | Check the implementation against the artifacts before archiving. |
+| Archive | `/openspec-archive-change` | Finish the change and merge its specs into the main specs. |
+
+Propose (`/openspec-propose`, create and generate all artifacts in one step) and sync (`/openspec-sync-specs`) are also installed.
 
 ### Skipping artifacts
 
@@ -185,10 +187,39 @@ Only for the agent you chose:
 | `--agent claude` | `--agent opencode` |
 | :-- | :-- |
 | `.claude/agents/` | `.opencode/agents/` |
-| `.claude/commands/opsx/` | `.opencode/commands/opsx-*.md` |
-| `.claude/skills/openspec-*` | `.opencode/skills/openspec-*` |
 
-The opencode files are generated from the same sources as the Claude files, so both agents follow the same workflow.
+The opencode agent files are generated from the same sources as the Claude files, so both agents follow the same workflow.
+
+The workflow skills (`openspec-*`) are not part of this package. `openspec init --scope project` writes them to
+`.agents/skills/`. Claude Code reads them through links in `.claude/skills/`, and opencode reads `.agents/skills/` directly.
+`openspec update` keeps them current.
+
+## Upgrading from OpenSpec 1.x
+
+Projects set up with the 1.x version of this package need one upgrade. Your specs, changes, `openspec/config.yaml`
+and project ledgers are kept. The 1.x command files and skill copies are replaced.
+
+1. **Commit your work first.** Edits you made inside a built-in skill (`.claude/skills/openspec-*`) are replaced by
+   the upgrade, so move them to a skill with its own name before you continue.
+2. **Upgrade the CLI** and confirm it: `npm install -g @fission-ai/openspec@latest`, then `openspec --version` prints 2.x.
+3. **Run `openspec update`** in the project. It removes the `.claude/commands/opsx/` files and the old skill copies, and
+   links the 2.x skills. Preview the changes with `openspec update --dry-run`. If it keeps a command file because the
+   file differs from what 1.x generated, move anything you need into a skill, then delete that file by hand. The
+   `sync.md` and `bulk-archive.md` files in this repo's 1.x copy are this case.
+4. **Refresh the framework files** with this package, which replaces the schema, roles, `ORCHESTRATION.md`, the agent
+   bindings and the bootstrap prompts:
+   ```sh
+   npx openspec-sdlc-starter@latest --agent claude --overwrite
+   ```
+   Use `--agent opencode` for opencode. Before you commit, review `git diff` and restore any local edits to these files.
+   Project ledgers in `docs/` are never replaced.
+5. **Add the lifecycle block** if `openspec/config.yaml` lacks one. Copy the `lifecycle:` section from
+   `openspec/export-reference/config.reference.yaml` (the template the bootstrap uses). It adds the
+   `ledger-merge-check` gate that runs before archive. Then run `openspec lifecycle actions` to confirm it.
+6. **Commit, then restart** your agent.
+
+To stay on 1.x for now, pin both: `npm install -g @fission-ai/openspec@1`, and `npx openspec-sdlc-starter@0.2.1` for the
+installer. The `openspec update` step above is the only one that changes a 1.x project.
 
 ## Maintainers
 
@@ -206,6 +237,9 @@ npm pack --dry-run
 `build.mjs` copies only the files in its `MAP` table, tags agent-specific and bootstrap-specific files, derives the
 opencode bindings from the Claude sources, stores dot-prefixed paths under safe names, records a sha256 for each
 file, and refuses to build if a text file contains an absolute home path or an email address.
+
+`.github/workflows/validate.yml` runs on every pull request. It validates the schema and the lifecycle block of the
+config template with the OpenSpec 2.x CLI, then runs the installer's checks and smoke tests on Node 20 and 22.
 
 ## License
 
