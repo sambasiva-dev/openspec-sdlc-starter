@@ -15,7 +15,7 @@ Pick one in [Step 1](#step-1-choose-your-coding-agent). The rest of the steps de
 | You use | Install with | Workflow skills look like |
 | :-- | :-- | :-- |
 | Claude Code | `--agent claude` (the default) | `/openspec-apply-change` |
-| opencode | `--agent opencode` | `/openspec-apply-change` |
+| opencode | `--agent opencode` | `@openspec-apply-change` |
 
 Both agents run the same workflow. The only difference is the code reviewer models, which opencode lets you choose.
 This package targets **OpenSpec 2.x**. If you still run OpenSpec 1.x, see [Upgrading from OpenSpec 1.x](#upgrading-from-openspec-1x).
@@ -127,7 +127,7 @@ with `--overwrite`.
 
 Once the bootstrap has finished and your agent has restarted, use these commands:
 
-| Stage | Command (Claude Code and opencode) | What it does |
+| Stage | Command (Claude Code: type `/`; opencode: type `@`) | What it does |
 | :-- | :-- | :-- |
 | Explore | `/openspec-explore` | Think through an idea and read the code. It writes nothing. |
 | Create all artifacts | `/openspec-ff-change` | Create the change and generate every artifact in one go. |
@@ -137,6 +137,9 @@ Once the bootstrap has finished and your agent has restarted, use these commands
 | Archive | `/openspec-archive-change` | Finish the change and merge its specs into the main specs. |
 
 Propose (`/openspec-propose`, create and generate all artifacts in one step) and sync (`/openspec-sync-specs`) are also installed.
+
+In opencode, the skills are not in the `/` menu. Load one by typing `@` and its name in the prompt, for example
+`@openspec-explore` or `@openspec-propose add login rate limiting`. Use the same names as in the table above.
 
 ### Skipping artifacts
 
